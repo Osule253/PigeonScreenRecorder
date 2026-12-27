@@ -14,6 +14,9 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.graphics.Color;
+import android.graphics.drawable.Icon;
+import android.content.ComponentName;
+import android.service.quicksettings.TileService;
 
 public class MainActivity extends Activity {
     private static final int REQUEST_CAPTURE = 4101;
@@ -33,10 +36,20 @@ public class MainActivity extends Activity {
         TextView subtitle = new TextView(this); subtitle.setText("Capture your screen with floating controls."); subtitle.setTextColor(Color.GRAY); subtitle.setTextSize(14);
         Button record = new Button(this); record.setText("START RECORDING"); record.setOnClickListener(v -> beginRecording());
         Button overlay = new Button(this); overlay.setText("ENABLE FLOATING BUTTON"); overlay.setOnClickListener(v -> openOverlaySettings());
-        Button tile = new Button(this); tile.setText("ADD QUICK SETTINGS TILE"); tile.setOnClickListener(v -> {
-            if (Build.VERSION.SDK_INT >= 24) {
-                try { startActivity(new Intent(Settings.ACTION_QUICK_SETTINGS_SETTINGS)); }
-                catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+        Button tile = new Button(this);
+        tile.setText("ADD QUICK SETTINGS TILE");
+        tile.setOnClickListener(v -> {
+            if (Build.VERSION.SDK_INT >= 33) {
+                TileService.requestAddTileService(
+                    this,
+                    new ComponentName(this, RecorderTileService.class),
+                    "Pigeon Recorder",
+                    Icon.createWithResource(this, R.drawable.ic_recorder),
+                    getMainExecutor(),
+                    result -> showMessage("Check Quick Settings to confirm the tile was added.")
+                );
+            } else {
+                showMessage("Open Quick Settings, tap Edit, then add Pigeon Recorder.");
             }
         });
         page.addView(brand); page.addView(title); page.addView(subtitle); page.addView(record); page.addView(overlay); page.addView(tile);
