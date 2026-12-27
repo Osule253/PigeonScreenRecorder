@@ -4,6 +4,7 @@ import android.app.*;
 import android.content.*;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.*;
@@ -35,6 +36,16 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (content != null) refreshRecordings();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (ScreenRecorderService.ACTION_STOP.equals(intent.getAction())) {
+            Intent stop = new Intent(this, ScreenRecorderService.class);
+            stop.setAction(ScreenRecorderService.ACTION_STOP);
+            startService(stop);
+        }
     }
 
     private TextView text(String value, int size, int color, boolean bold) {
