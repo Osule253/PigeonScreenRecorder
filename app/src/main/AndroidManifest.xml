@@ -26,10 +26,6 @@
             android:foregroundServiceType="mediaProjection|microphone"/>
 
         <service
-            android:name=".FloatingControlService"
-            android:exported="false"/>
-
-        <service
             android:name=".RecorderTileService"
             android:label="Pigeon Recorder"
             android:icon="@drawable/ic_recorder"
