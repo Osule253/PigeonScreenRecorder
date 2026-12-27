@@ -16,7 +16,7 @@ import android.widget.TextView;
 import android.graphics.Color;
 import android.graphics.drawable.Icon;
 import android.content.ComponentName;
-import android.service.quicksettings.TileService;
+import android.app.StatusBarManager;
 
 public class MainActivity extends Activity {
     private static final int REQUEST_CAPTURE = 4101;
@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
         tile.setText("ADD QUICK SETTINGS TILE");
         tile.setOnClickListener(v -> {
             if (Build.VERSION.SDK_INT >= 33) {
-                TileService.requestAddTileService(
+                getSystemService(StatusBarManager.class).requestAddTileService(
                     this,
                     new ComponentName(this, RecorderTileService.class),
                     "Pigeon Recorder",
