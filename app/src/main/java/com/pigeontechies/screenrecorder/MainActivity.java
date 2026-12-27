@@ -62,80 +62,161 @@ public class MainActivity extends Activity {
         return d;
     }
 
+
     private Button button(String label, Runnable action) {
         Button b = new Button(this);
-        b.setText(label); b.setTextColor(white);
+        b.setText(label);
+        b.setTextColor(white);
         b.setAllCaps(false);
-        b.setTextSize(15);
-        b.setBackground(shape(panel, silver));
+        b.setTextSize(14);
+        b.setGravity(Gravity.CENTER);
+        b.setIncludeFontPadding(true);
+        b.setMinHeight(58);
+        b.setMinimumHeight(58);
+        b.setPadding(14, 10, 14, 10);
+        b.setBackground(shape(Color.rgb(27,27,27), Color.rgb(115,115,115)));
         b.setOnClickListener(v -> action.run());
         return b;
     }
 
+    private TextView label(String value, int size, int color) {
+        TextView t = text(value, size, color, true);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        return t;
+    }
+
     private void buildScreen() {
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
         scroll.setBackgroundColor(bg);
+
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(22, 28, 22, 28);
+        content.setPadding(22, 26, 22, 30);
         scroll.addView(content);
 
+        // Brand header
         LinearLayout brand = new LinearLayout(this);
-        brand.setGravity(Gravity.CENTER_VERTICAL);
-        TextView emblem = text("◈", 42, silver, true);
-        brand.addView(emblem);
-        LinearLayout names = new LinearLayout(this);
-        names.setOrientation(LinearLayout.VERTICAL);
-        names.setPadding(14,0,0,0);
-        names.addView(text("PIGEON", 14, silver, true));
-        names.addView(text("SCREEN RECORDER", 23, white, true));
-        names.addView(text("RECORD  •  SAVE  •  SHARE", 11, silver, false));
-        brand.addView(names);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        brand.setPadding(2, 8, 2, 22);
+
+        TextView brandName = text("P I G E O N   T E C H I E S", 12, silver, true);
+        brandName.setLetterSpacing(0.12f);
+        brand.addView(brandName);
+
+        TextView title = text("SCREEN RECORDER", 27, white, true);
+        title.setLetterSpacing(0.015f);
+        title.setPadding(0, 5, 0, 3);
+        brand.addView(title);
+
+        brand.addView(text("RECORD  /  SAVE  /  SHARE", 11,
+                Color.rgb(150,150,150), false));
         content.addView(brand);
 
-        TextView heading = text("Screen Recording", 25, white, true);
-        heading.setPadding(0,34,0,6);
-        content.addView(heading);
-        content.addView(text("Capture what is happening on your screen.", 14, silver, false));
+        View divider = new View(this);
+        divider.setBackgroundColor(Color.rgb(65,65,65));
+        content.addView(divider, new LinearLayout.LayoutParams(-1, 1));
 
-        Button start = button("●   START RECORDING", this::beginRecording);
-        start.setTextSize(18);
-        start.setBackground(shape(Color.rgb(38,38,38), white));
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 66);
-        sp.setMargins(0,28,0,10);
-        content.addView(start, sp);
+        // Main recording panel
+        LinearLayout recorderCard = new LinearLayout(this);
+        recorderCard.setOrientation(LinearLayout.VERTICAL);
+        recorderCard.setPadding(20, 20, 20, 20);
+        recorderCard.setBackground(shape(Color.rgb(19,19,19),
+                Color.rgb(90,90,90)));
 
-        Button stop = button("■   STOP RECORDING", () -> {
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView status = text("●  RECORDER READY", 11,
+                Color.rgb(190,190,190), true);
+        status.setLetterSpacing(0.06f);
+        statusRow.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView edition = text("BLACK EDITION", 10,
+                Color.rgb(130,130,130), true);
+        statusRow.addView(edition);
+        recorderCard.addView(statusRow);
+
+        TextView heading = text("Screen recording", 24, white, true);
+        heading.setPadding(0, 22, 0, 5);
+        recorderCard.addView(heading);
+
+        recorderCard.addView(text(
+                "Capture your screen in high quality.",
+                13, Color.rgb(165,165,165), false));
+
+        Button start = button("●    START RECORDING", this::beginRecording);
+        start.setTextSize(16);
+        start.setTextColor(Color.BLACK);
+        start.setBackground(shape(Color.rgb(220,220,220),
+                Color.WHITE));
+        LinearLayout.LayoutParams startParams =
+                new LinearLayout.LayoutParams(-1, 64);
+        startParams.setMargins(0, 24, 0, 10);
+        recorderCard.addView(start, startParams);
+
+        Button stop = button("■    STOP RECORDING", () -> {
             Intent i = new Intent(this, ScreenRecorderService.class);
             i.setAction(ScreenRecorderService.ACTION_STOP);
             startService(i);
-            Toast.makeText(this, "Stopping recording…", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Stopping recording…",
+                    Toast.LENGTH_SHORT).show();
         });
-        content.addView(stop, new LinearLayout.LayoutParams(-1,58));
+        recorderCard.addView(stop,
+                new LinearLayout.LayoutParams(-1, 58));
 
-        LinearLayout tileRow = new LinearLayout(this);
-        tileRow.setPadding(0,16,0,24);
-        Button tile = button("ADD QUICK SETTINGS TILE", this::requestTile);
-        tileRow.addView(tile, new LinearLayout.LayoutParams(-1,52));
-        content.addView(tileRow);
+        content.addView(recorderCard);
+        LinearLayout.LayoutParams cardParams =
+                (LinearLayout.LayoutParams) recorderCard.getLayoutParams();
+        cardParams.setMargins(0, 22, 0, 18);
+        recorderCard.setLayoutParams(cardParams);
 
-        View line = new View(this);
-        line.setBackgroundColor(Color.DKGRAY);
-        content.addView(line, new LinearLayout.LayoutParams(-1,1));
+        // Quick Settings
+        LinearLayout quickCard = new LinearLayout(this);
+        quickCard.setOrientation(LinearLayout.HORIZONTAL);
+        quickCard.setGravity(Gravity.CENTER_VERTICAL);
+        quickCard.setPadding(16, 12, 16, 12);
+        quickCard.setBackground(shape(Color.rgb(15,15,15),
+                Color.rgb(65,65,65)));
 
+        LinearLayout quickText = new LinearLayout(this);
+        quickText.setOrientation(LinearLayout.VERTICAL);
+        quickText.addView(text("QUICK SETTINGS", 13, white, true));
+        quickText.addView(text("Add the recorder to your phone's tile bar.",
+                11, Color.rgb(155,155,155), false));
+        quickCard.addView(quickText,
+                new LinearLayout.LayoutParams(0, -2, 1));
+
+        Button tile = button("ADD TILE", this::requestTile);
+        quickCard.addView(tile,
+                new LinearLayout.LayoutParams(-2, 52));
+        content.addView(quickCard);
+
+        // Recordings heading
         LinearLayout headingRow = new LinearLayout(this);
         headingRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView library = text("My Recordings", 21, white, true);
-        headingRow.addView(library, new LinearLayout.LayoutParams(0,-2,1));
+        headingRow.setPadding(0, 28, 0, 14);
+
+        TextView library = text("MY RECORDINGS", 18, white, true);
+        library.setLetterSpacing(0.025f);
+        headingRow.addView(library,
+                new LinearLayout.LayoutParams(0, -2, 1));
+
         Button refresh = button("REFRESH", this::refreshRecordings);
-        headingRow.addView(refresh, new LinearLayout.LayoutParams(-2,48));
-        headingRow.setPadding(0,20,0,12);
+        headingRow.addView(refresh,
+                new LinearLayout.LayoutParams(-2, 48));
         content.addView(headingRow);
+
+        View libraryDivider = new View(this);
+        libraryDivider.setBackgroundColor(Color.rgb(65,65,65));
+        content.addView(libraryDivider,
+                new LinearLayout.LayoutParams(-1, 1));
 
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setTag("recording_list");
         content.addView(list);
+
         refreshRecordings();
         setContentView(scroll);
     }
