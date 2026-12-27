@@ -65,7 +65,7 @@ public class MainActivity extends Activity {
                 android.service.quicksettings.TileService.requestListeningState(
                     this, new android.content.ComponentName(this, RecorderTileService.class));
             }
-            startActivity(new Intent(Settings.ACTION_QUICK_SETTINGS_SETTINGS));
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
         });
 
         page.addView(brand);
