@@ -41,7 +41,6 @@ public class MainActivity extends Activity {
         tile.setOnClickListener(v -> {
             if (Build.VERSION.SDK_INT >= 33) {
                 getSystemService(StatusBarManager.class).requestAddTileService(
-                    this,
                     new ComponentName(this, RecorderTileService.class),
                     "Pigeon Recorder",
                     Icon.createWithResource(this, R.drawable.ic_recorder),
