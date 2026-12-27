@@ -9,6 +9,9 @@ import android.media.MediaRecorder;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.os.*;
+import android.provider.MediaStore;
+import android.content.ContentValues;
+import android.net.Uri;
 import android.util.DisplayMetrics;
 import android.view.WindowManager;
 import java.io.File;
@@ -27,6 +30,8 @@ public class ScreenRecorderService extends Service {
     private MediaProjection.Callback projectionCallback;
     private VirtualDisplay virtualDisplay;
     private MediaRecorder recorder;
+    private ParcelFileDescriptor outputDescriptor;
+    private Uri outputUri;
     private boolean recording, stopping;
 
     @Override public void onCreate() { super.onCreate(); createChannel(); }
@@ -73,17 +78,21 @@ public class ScreenRecorderService extends Service {
         wm.getDefaultDisplay().getRealMetrics(metrics);
         int width = metrics.widthPixels & ~1, height = metrics.heightPixels & ~1;
         if (width < 2 || height < 2) throw new IllegalStateException("Invalid screen dimensions");
-        File base = getExternalFilesDir(null);
-        if (base == null) throw new IllegalStateException("App storage unavailable");
-        File folder = new File(base, "Recordings");
-        if (!folder.exists() && !folder.mkdirs()) throw new IllegalStateException("Cannot create recordings folder");
         String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
-        File output = new File(folder, "Pigeon_" + stamp + ".mp4");
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Video.Media.DISPLAY_NAME, "Pigeon_" + stamp + ".mp4");
+        values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+        values.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Pigeon Screen Recorder");
+        values.put(MediaStore.Video.Media.IS_PENDING, 1);
+        outputUri = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+        if (outputUri == null) throw new IllegalStateException("Could not create video in Movies folder");
+        outputDescriptor = getContentResolver().openFileDescriptor(outputUri, "w");
+        if (outputDescriptor == null) throw new IllegalStateException("Could not open output video file");
         recorder = new MediaRecorder();
         recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
         recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE);
         recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-        recorder.setOutputFile(output.getAbsolutePath());
+        recorder.setOutputFile(outputDescriptor.getFileDescriptor());
         recorder.setVideoSize(width, height);
         recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
         recorder.setVideoFrameRate(30);
@@ -115,11 +124,37 @@ public class ScreenRecorderService extends Service {
     private void stopRecording() {
         if (stopping) return;
         stopping = true;
-        if (recording && recorder != null) { try { recorder.stop(); } catch (RuntimeException e) { android.util.Log.w("PigeonRecorder", "Recording ended before a valid file was produced", e); } }
+        boolean completed = recording;
+        if (recording && recorder != null) {
+            try {
+                recorder.stop();
+            } catch (RuntimeException e) {
+                completed = false;
+                android.util.Log.w("PigeonRecorder", "Recording ended before a valid file was produced", e);
+            }
+        }
         recording = false;
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_RECORDING, false).apply();
         if (virtualDisplay != null) { try { virtualDisplay.release(); } catch (Exception ignored) {} virtualDisplay = null; }
         if (recorder != null) { try { recorder.reset(); } catch (Exception ignored) {} try { recorder.release(); } catch (Exception ignored) {} recorder = null; }
+        if (outputDescriptor != null) {
+            try { outputDescriptor.close(); } catch (Exception ignored) {}
+            outputDescriptor = null;
+        }
+        if (outputUri != null) {
+            try {
+                if (completed) {
+                    ContentValues published = new ContentValues();
+                    published.put(MediaStore.Video.Media.IS_PENDING, 0);
+                    getContentResolver().update(outputUri, published, null, null);
+                } else {
+                    getContentResolver().delete(outputUri, null, null);
+                }
+            } catch (Exception e) {
+                android.util.Log.e("PigeonRecorder", "Could not finalize saved video", e);
+            }
+            outputUri = null;
+        }
         if (projection != null) {
             MediaProjection old = projection; projection = null;
             try { if (projectionCallback != null) old.unregisterCallback(projectionCallback); } catch (Exception ignored) {}
