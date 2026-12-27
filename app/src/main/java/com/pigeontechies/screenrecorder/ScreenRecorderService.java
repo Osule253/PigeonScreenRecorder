@@ -2,6 +2,7 @@ package com.pigeontechies.screenrecorder;
 
 import android.app.*;
 import android.content.*;
+import android.content.pm.ServiceInfo;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.media.MediaRecorder;
@@ -19,35 +20,47 @@ public class ScreenRecorderService extends Service {
     public static final String EXTRA_RESULT_CODE = "result_code";
     public static final String EXTRA_DATA = "projection_data";
     public static final String ACTION_STOP = "com.pigeontechies.screenrecorder.STOP";
+    static final String PREFS = "pigeon_recorder_state";
+    static final String KEY_RECORDING = "recording";
     private static final String CHANNEL = "pigeon_recording";
     private MediaProjection projection;
+    private MediaProjection.Callback projectionCallback;
     private VirtualDisplay virtualDisplay;
     private MediaRecorder recorder;
-    private boolean recording;
+    private boolean recording, stopping;
 
-    @Override public void onCreate() {
-        super.onCreate();
-        createChannel();
-    }
+    @Override public void onCreate() { super.onCreate(); createChannel(); }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            stopRecording();
-            return START_NOT_STICKY;
+            stopRecording(); return START_NOT_STICKY;
         }
-        if (intent == null || !intent.hasExtra(EXTRA_DATA)) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
-        startForeground(7, buildNotification());
+        if (recording) return START_NOT_STICKY;
+        if (intent == null || !intent.hasExtra(EXTRA_DATA)) { stopSelf(startId); return START_NOT_STICKY; }
         try {
-            int resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED);
-            Intent data = intent.getParcelableExtra(EXTRA_DATA);
-            MediaProjectionManager manager =
-                (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
-            projection = manager.getMediaProjection(resultCode, data);
+            int code = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED);
+            Intent data;
+            if (Build.VERSION.SDK_INT >= 33) data = intent.getParcelableExtra(EXTRA_DATA, Intent.class);
+            else data = intent.getParcelableExtra(EXTRA_DATA);
+            if (code != Activity.RESULT_OK || data == null) throw new IllegalArgumentException("Screen capture permission was not granted");
+            if (Build.VERSION.SDK_INT >= 29) {
+                int types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+                startForeground(7, buildNotification(), types);
+            } else startForeground(7, buildNotification());
+            MediaProjectionManager manager = (MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE);
+            if (manager == null) throw new IllegalStateException("Screen capture is unavailable");
+            projection = manager.getMediaProjection(code, data);
+            if (projection == null) throw new IllegalStateException("Could not create screen capture session");
+            projectionCallback = new MediaProjection.Callback() {
+                @Override public void onStop() { stopRecording(); }
+            };
+            projection.registerCallback(projectionCallback, new Handler(Looper.getMainLooper()));
             startCapture();
+            recording = true;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_RECORDING, true).apply();
+            RecorderTileService.refresh(this);
         } catch (Exception e) {
+            android.util.Log.e("PigeonRecorder", "Unable to start recording", e);
             stopRecording();
         }
         return START_NOT_STICKY;
@@ -55,17 +68,17 @@ public class ScreenRecorderService extends Service {
 
     private void startCapture() throws Exception {
         DisplayMetrics metrics = new DisplayMetrics();
-        WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        WindowManager wm = (WindowManager)getSystemService(WINDOW_SERVICE);
+        if (wm == null) throw new IllegalStateException("Display service unavailable");
         wm.getDefaultDisplay().getRealMetrics(metrics);
-        int width = metrics.widthPixels & ~1;
-        int height = metrics.heightPixels & ~1;
-        int density = metrics.densityDpi;
-
-        File folder = new File(getExternalFilesDir(null), "Recordings");
-        if (!folder.exists()) folder.mkdirs();
+        int width = metrics.widthPixels & ~1, height = metrics.heightPixels & ~1;
+        if (width < 2 || height < 2) throw new IllegalStateException("Invalid screen dimensions");
+        File base = getExternalFilesDir(null);
+        if (base == null) throw new IllegalStateException("App storage unavailable");
+        File folder = new File(base, "Recordings");
+        if (!folder.exists() && !folder.mkdirs()) throw new IllegalStateException("Cannot create recordings folder");
         String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
         File output = new File(folder, "Pigeon_" + stamp + ".mp4");
-
         recorder = new MediaRecorder();
         recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
         recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE);
@@ -79,52 +92,44 @@ public class ScreenRecorderService extends Service {
         recorder.setAudioSamplingRate(48000);
         recorder.setAudioEncodingBitRate(128000);
         recorder.prepare();
-
-        virtualDisplay = projection.createVirtualDisplay(
-            "PigeonScreenRecorder", width, height, density,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            recorder.getSurface(), null, null);
-
+        virtualDisplay = projection.createVirtualDisplay("PigeonScreenRecorder", width, height, metrics.densityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, recorder.getSurface(), null, null);
+        if (virtualDisplay == null) throw new IllegalStateException("Could not create screen display");
         recorder.start();
-        recording = true;
     }
 
     private Notification buildNotification() {
-        Intent stop = new Intent(this, ScreenRecorderService.class);
-        stop.setAction(ACTION_STOP);
-        PendingIntent pi = PendingIntent.getService(this, 8, stop,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this, CHANNEL)
-            .setContentTitle("Pigeon Screen Recorder")
-            .setContentText("Screen recording is active")
-            .setSmallIcon(R.drawable.ic_recorder)
-            .setOngoing(true)
-            .addAction(new Notification.Action.Builder(null, "STOP", pi).build())
-            .build();
+        Intent stop = new Intent(this, ScreenRecorderService.class).setAction(ACTION_STOP);
+        PendingIntent pi = PendingIntent.getService(this, 8, stop, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this, CHANNEL).setContentTitle("Pigeon Screen Recorder")
+            .setContentText("Screen recording is active").setSmallIcon(R.drawable.ic_recorder).setOngoing(true)
+            .addAction(new Notification.Action.Builder(null, "STOP", pi).build()).build();
     }
-
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel c = new NotificationChannel(CHANNEL,
-                "Screen recording", NotificationManager.IMPORTANCE_LOW);
-            getSystemService(NotificationManager.class).createNotificationChannel(c);
+            NotificationChannel c = new NotificationChannel(CHANNEL, "Screen recording", NotificationManager.IMPORTANCE_LOW);
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) nm.createNotificationChannel(c);
         }
     }
-
     private void stopRecording() {
-        try { if (recording && recorder != null) recorder.stop(); } catch (Exception ignored) {}
+        if (stopping) return;
+        stopping = true;
+        if (recording && recorder != null) { try { recorder.stop(); } catch (RuntimeException e) { android.util.Log.w("PigeonRecorder", "Recording ended before a valid file was produced", e); } }
         recording = false;
-        try { if (virtualDisplay != null) virtualDisplay.release(); } catch (Exception ignored) {}
-        try { if (recorder != null) recorder.reset(); recorder.release(); } catch (Exception ignored) {}
-        try { if (projection != null) projection.stop(); } catch (Exception ignored) {}
-        stopForeground(true);
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_RECORDING, false).apply();
+        if (virtualDisplay != null) { try { virtualDisplay.release(); } catch (Exception ignored) {} virtualDisplay = null; }
+        if (recorder != null) { try { recorder.reset(); } catch (Exception ignored) {} try { recorder.release(); } catch (Exception ignored) {} recorder = null; }
+        if (projection != null) {
+            MediaProjection old = projection; projection = null;
+            try { if (projectionCallback != null) old.unregisterCallback(projectionCallback); } catch (Exception ignored) {}
+            projectionCallback = null;
+            try { old.stop(); } catch (Exception ignored) {}
+        }
+        try { stopForeground(true); } catch (Exception ignored) {}
+        RecorderTileService.refresh(this);
         stopSelf();
     }
-
-    @Override public void onDestroy() {
-        stopRecording();
-        super.onDestroy();
-    }
-
-    @Override public android.os.IBinder onBind(Intent intent) { return null; }
+    @Override public void onDestroy() { if (!stopping) stopRecording(); super.onDestroy(); }
+    @Override public IBinder onBind(Intent intent) { return null; }
 }
