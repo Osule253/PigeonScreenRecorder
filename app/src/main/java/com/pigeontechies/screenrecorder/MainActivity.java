@@ -100,6 +100,15 @@ public class MainActivity extends Activity {
         brand.setOrientation(LinearLayout.VERTICAL);
         brand.setPadding(2, 8, 2, 22);
 
+        ImageView brandLogo = new ImageView(this);
+        brandLogo.setImageResource(R.drawable.pigeon_user_icon);
+        brandLogo.setContentDescription("Pigeon Screen Recorder logo");
+        brandLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams logoParams =
+                new LinearLayout.LayoutParams(76, 76);
+        logoParams.setMargins(0, 0, 0, 14);
+        brand.addView(brandLogo, logoParams);
+
         TextView brandName = text("P I G E O N   T E C H I E S", 12, silver, true);
         brandName.setLetterSpacing(0.12f);
         brand.addView(brandName);
