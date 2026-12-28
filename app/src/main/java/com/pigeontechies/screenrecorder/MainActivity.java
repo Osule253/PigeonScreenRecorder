@@ -15,6 +15,7 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 
 public class MainActivity extends Activity {
+    public static final String ACTION_START_FROM_TILE = "com.pigeontechies.screenrecorder.START_FROM_TILE";
     private static final int REQUEST_CAPTURE = 4101;
     private static final int REQUEST_MIC = 4102;
     private LinearLayout content;
@@ -30,6 +31,8 @@ public class MainActivity extends Activity {
             Intent stop = new Intent(this, ScreenRecorderService.class);
             stop.setAction(ScreenRecorderService.ACTION_STOP);
             startService(stop);
+        } else if (ACTION_START_FROM_TILE.equals(getIntent().getAction())) {
+            beginRecording();
         }
     }
 
@@ -45,6 +48,8 @@ public class MainActivity extends Activity {
             Intent stop = new Intent(this, ScreenRecorderService.class);
             stop.setAction(ScreenRecorderService.ACTION_STOP);
             startService(stop);
+        } else if (ACTION_START_FROM_TILE.equals(intent.getAction())) {
+            beginRecording();
         }
     }
 
@@ -92,7 +97,7 @@ public class MainActivity extends Activity {
 
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(22, 26, 22, 30);
+        content.setPadding(22, 42, 22, 30);
         scroll.addView(content);
 
         // Brand header
@@ -105,7 +110,7 @@ public class MainActivity extends Activity {
         brandLogo.setContentDescription("Pigeon Screen Recorder logo");
         brandLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams logoParams =
-                new LinearLayout.LayoutParams(76, 76);
+                new LinearLayout.LayoutParams(112, 112);
         logoParams.setMargins(0, 0, 0, 14);
         brand.addView(brandLogo, logoParams);
 

@@ -13,14 +13,22 @@ public class RecorderTileService extends TileService {
 
     @Override public void onClick() {
         super.onClick();
+
         boolean active = getSharedPreferences(
             ScreenRecorderService.PREFS, MODE_PRIVATE)
             .getBoolean(ScreenRecorderService.KEY_RECORDING, false);
 
-        Intent launch = new Intent(this, MainActivity.class);
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        if (active) launch.setAction(ScreenRecorderService.ACTION_STOP);
-        startActivityAndCollapse(launch);
+        if (active) {
+            Intent stop = new Intent(this, ScreenRecorderService.class);
+            stop.setAction(ScreenRecorderService.ACTION_STOP);
+            startService(stop);
+        } else {
+            Intent launch = new Intent(this, MainActivity.class);
+            launch.setAction(MainActivity.ACTION_START_FROM_TILE);
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK |
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivityAndCollapse(launch);
+        }
         updateState();
     }
 
